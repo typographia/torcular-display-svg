@@ -1,0 +1,18 @@
+[package]
+name = "torcular-display-svg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+torcular-display = { path = "../torcular-display" }
+torcular-layout = { path = "../torcular-layout" }
+skrifa = "0.45"
+base64 = "0.22"
+png = "0.18"
+rustc-hash = "2.1"
+
+[lints]
+workspace = true
