@@ -1,21 +1,25 @@
 [package]
 name = "torcular-display-svg"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
-rust-version.workspace = true
+description = "SVG writer for Torcular display lists."
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/typographia/torcular-display-svg"
+rust-version = "1.88"
 
 [dependencies]
-torcular-display = { path = "../torcular-display" }
-torcular-layout = { path = "../torcular-layout" }
+torcular-display = { git = "https://github.com/typographia/torcular-display.git", rev = "42d632a716f85ffb95b8811418af9691966c3a80" }
+torcular-layout = { git = "https://github.com/typographia/torcular-layout.git", rev = "871c3bb0cf1a2235d2edb051755edf430de99b55" }
 skrifa = "0.45"
 base64 = "0.22"
 png = "0.18"
 rustc-hash = "2.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-torcular-freetype = { path = "../torcular-freetype" }
+torcular-freetype = { git = "https://github.com/typographia/torcular-freetype.git", rev = "d762b1b203e2952173fe9c5a2ccc0695a8d33e30" }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
