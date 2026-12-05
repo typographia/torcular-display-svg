@@ -217,7 +217,7 @@ impl Ctx {
             out: String::new(),
             started: false,
         };
-        let path = FontRef::from_index(face, face_index)
+        let mut path = FontRef::from_index(face, face_index)
             .ok()
             .and_then(|font| {
                 let glyph = font.outline_glyphs().get(GlyphId::new(gid))?;
@@ -225,6 +225,16 @@ impl Ctx {
                 glyph.draw(settings, &mut pen).ok()?;
                 Some(pen.out)
             });
+        // A bare Type 1 (/FontFile) or bare CFF program is not an sfnt, so
+        // skrifa cannot open it; FreeType can, and the translated page keeps
+        // such a source face for verbatim runs.  Draw it through the same
+        // unhinted outline path pdfium uses for Type 1 text.
+        #[cfg(not(target_arch = "wasm32"))]
+        if path.is_none() {
+            path = torcular_freetype::glyph_outline_events(face, gid, 1.0, false)
+                .filter(|events| !events.is_empty())
+                .map(|events| outline_events_path(&events));
+        }
         self.glyphs.insert(key, path.clone());
         path
     }
@@ -527,6 +537,35 @@ impl Ctx {
             }
         }
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn outline_events_path(events: &[torcular_freetype::OutlineEvent]) -> String {
+    use torcular_freetype::OutlineEvent;
+    let mut out = String::new();
+    let mut started = false;
+    for event in events {
+        match event {
+            OutlineEvent::MoveTo(x, y) => {
+                let sep = if started { " " } else { "" };
+                let _ = write!(out, "{sep}M{x:.4} {y:.4}");
+                started = true;
+            }
+            OutlineEvent::LineTo(x, y) => {
+                let _ = write!(out, " L{x:.4} {y:.4}");
+            }
+            OutlineEvent::QuadTo(cx, cy, x, y) => {
+                let _ = write!(out, " Q{cx:.4} {cy:.4} {x:.4} {y:.4}");
+            }
+            OutlineEvent::CubicTo(cx0, cy0, cx1, cy1, x, y) => {
+                let _ = write!(
+                    out,
+                    " C{cx0:.4} {cy0:.4} {cx1:.4} {cy1:.4} {x:.4} {y:.4}"
+                );
+            }
+        }
+    }
+    out
 }
 
 struct SvgPen {
