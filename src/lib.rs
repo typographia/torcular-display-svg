@@ -209,6 +209,45 @@ impl Ctx {
         out
     }
 
+    fn glyph_path_data(
+        &self,
+        outline: &torcular_display::GlyphOutline,
+        origin: torcular_layout::Point,
+    ) -> String {
+        let ox = origin.x as f64 / 1.0e6;
+        let oy = origin.y as f64 / 1.0e6;
+        let mut out = String::new();
+        let mut first = true;
+        for segment in &outline.segments {
+            match segment {
+                torcular_display::PathSegment::MoveTo(point) => {
+                    let (x, y) = self.point(point.x + ox as f32, point.y + oy as f32);
+                    let _ = write!(out, "{}{x:.3} {y:.3}", if first { "M" } else { " M" });
+                    first = false;
+                }
+                torcular_display::PathSegment::LineTo(point) => {
+                    let (x, y) = self.point(point.x + ox as f32, point.y + oy as f32);
+                    let _ = write!(out, " L{x:.3} {y:.3}");
+                }
+                torcular_display::PathSegment::CubicTo {
+                    control1,
+                    control2,
+                    to,
+                } => {
+                    let (x1, y1) = self.point(control1.x + ox as f32, control1.y + oy as f32);
+                    let (x2, y2) = self.point(control2.x + ox as f32, control2.y + oy as f32);
+                    let (x, y) = self.point(to.x + ox as f32, to.y + oy as f32);
+                    let _ = write!(
+                        out,
+                        " C{x1:.3} {y1:.3} {x2:.3} {y2:.3} {x:.3} {y:.3}"
+                    );
+                }
+                torcular_display::PathSegment::Close => out.push_str(" Z"),
+            }
+        }
+        out
+    }
+
     fn stroke_attrs(&self, style: Option<&StrokeStyle>) -> String {
         let Some(style) = style else {
             return String::new();
@@ -322,6 +361,24 @@ impl Ctx {
     fn emit(&mut self, ops: &[DrawOp]) {
         for op in ops {
             match op {
+                DrawOp::GlyphPath {
+                    outline,
+                    origin,
+                    fill,
+                    blend,
+                    ..
+                } => {
+                    let data = self.glyph_path_data(outline, *origin);
+                    if data.is_empty() {
+                        continue;
+                    }
+                    let _ = write!(
+                        self.body,
+                        "<path d=\"{data}\"{} fill-rule=\"nonzero\"{} />\n",
+                        paint(*fill, None, 0.0),
+                        Self::blend_attr(*blend)
+                    );
+                }
                 DrawOp::Path {
                     segments,
                     fill,
