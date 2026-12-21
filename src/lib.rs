@@ -363,12 +363,12 @@ impl Ctx {
             match op {
                 DrawOp::GlyphPath {
                     outline,
-                    origin,
                     fill,
                     blend,
+                    glyph,
                     ..
                 } => {
-                    let data = self.glyph_path_data(outline, *origin);
+                    let data = self.glyph_path_data(outline, glyph.origin);
                     if data.is_empty() {
                         continue;
                     }
@@ -396,7 +396,7 @@ impl Ctx {
                     let _ = write!(
                         self.body,
                         "<path d=\"{data}\"{}{} fill-rule=\"{}\"{} />\n",
-                        paint(*fill, *stroke, *width),
+                        paint(*fill, stroke.as_deref().copied(), *width),
                         self.stroke_attrs(stroke_style.as_deref()),
                         if *even_odd { "evenodd" } else { "nonzero" },
                         Self::blend_attr(*blend)
