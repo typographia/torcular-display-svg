@@ -176,6 +176,39 @@ impl Ctx {
         out
     }
 
+    fn clip_path_data(&self, segments: &torcular_display::ClipPath) -> String {
+        let mut out = String::new();
+        let mut first = true;
+        for segment in segments.as_slice() {
+            match segment {
+                torcular_display::PathSegment::MoveTo(point) => {
+                    let (x, y) = self.point(point.x, point.y);
+                    let _ = write!(out, "{}{x:.3} {y:.3}", if first { "M" } else { " M" });
+                    first = false;
+                }
+                torcular_display::PathSegment::LineTo(point) => {
+                    let (x, y) = self.point(point.x, point.y);
+                    let _ = write!(out, " L{x:.3} {y:.3}");
+                }
+                torcular_display::PathSegment::CubicTo {
+                    control1,
+                    control2,
+                    to,
+                } => {
+                    let (x1, y1) = self.point(control1.x, control1.y);
+                    let (x2, y2) = self.point(control2.x, control2.y);
+                    let (x, y) = self.point(to.x, to.y);
+                    let _ = write!(
+                        out,
+                        " C{x1:.3} {y1:.3} {x2:.3} {y2:.3} {x:.3} {y:.3}"
+                    );
+                }
+                torcular_display::PathSegment::Close => out.push_str(" Z"),
+            }
+        }
+        out
+    }
+
     fn stroke_attrs(&self, style: Option<&StrokeStyle>) -> String {
         let Some(style) = style else {
             return String::new();
@@ -496,7 +529,7 @@ impl Ctx {
                         self.warn("stroke clips are exported as fill clips".to_string());
                     }
                     let id = self.id("clip");
-                    let data = self.path_data(segments);
+                    let data = self.clip_path_data(segments);
                     let shape = if data.is_empty() {
                         // A rectangular clip carries only its bbox.
                         let corners = [
