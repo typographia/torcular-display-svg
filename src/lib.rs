@@ -179,7 +179,7 @@ impl Ctx {
     fn clip_path_data(&self, segments: &torcular_display::ClipPath) -> String {
         let mut out = String::new();
         let mut first = true;
-        for segment in segments.as_slice() {
+        for segment in segments.iter() {
             match segment {
                 torcular_display::PathSegment::MoveTo(point) => {
                     let (x, y) = self.point(point.x, point.y);
