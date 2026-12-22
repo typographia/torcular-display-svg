@@ -93,7 +93,11 @@ fn paint(fill: Option<[f32; 4]>, stroke: Option<[f32; 4]>, width: f32) -> String
         None => out.push_str(" fill=\"none\""),
     }
     if let Some(colour) = stroke {
-        let _ = write!(out, " stroke=\"{}\" stroke-width=\"{width:.3}\"", hex(colour));
+        let _ = write!(
+            out,
+            " stroke=\"{}\" stroke-width=\"{width:.3}\"",
+            hex(colour)
+        );
         if colour[3] < 1.0 {
             let _ = write!(out, " stroke-opacity=\"{:.3}\"", colour[3]);
         }
@@ -160,15 +164,10 @@ impl Ctx {
                     control2,
                     to,
                 } => {
-                    let (x1, y1) =
-                        self.point(control1.x as f32 / 1.0e6, control1.y as f32 / 1.0e6);
-                    let (x2, y2) =
-                        self.point(control2.x as f32 / 1.0e6, control2.y as f32 / 1.0e6);
+                    let (x1, y1) = self.point(control1.x as f32 / 1.0e6, control1.y as f32 / 1.0e6);
+                    let (x2, y2) = self.point(control2.x as f32 / 1.0e6, control2.y as f32 / 1.0e6);
                     let (x, y) = self.point(to.x as f32 / 1.0e6, to.y as f32 / 1.0e6);
-                    let _ = write!(
-                        out,
-                        " C{x1:.3} {y1:.3} {x2:.3} {y2:.3} {x:.3} {y:.3}"
-                    );
+                    let _ = write!(out, " C{x1:.3} {y1:.3} {x2:.3} {y2:.3} {x:.3} {y:.3}");
                 }
                 PathSegment::Close => out.push_str(" Z"),
             }
@@ -198,10 +197,7 @@ impl Ctx {
                     let (x1, y1) = self.point(control1.x, control1.y);
                     let (x2, y2) = self.point(control2.x, control2.y);
                     let (x, y) = self.point(to.x, to.y);
-                    let _ = write!(
-                        out,
-                        " C{x1:.3} {y1:.3} {x2:.3} {y2:.3} {x:.3} {y:.3}"
-                    );
+                    let _ = write!(out, " C{x1:.3} {y1:.3} {x2:.3} {y2:.3} {x:.3} {y:.3}");
                 }
                 torcular_display::PathSegment::Close => out.push_str(" Z"),
             }
@@ -237,10 +233,7 @@ impl Ctx {
                     let (x1, y1) = self.point(control1.x + ox as f32, control1.y + oy as f32);
                     let (x2, y2) = self.point(control2.x + ox as f32, control2.y + oy as f32);
                     let (x, y) = self.point(to.x + ox as f32, to.y + oy as f32);
-                    let _ = write!(
-                        out,
-                        " C{x1:.3} {y1:.3} {x2:.3} {y2:.3} {x:.3} {y:.3}"
-                    );
+                    let _ = write!(out, " C{x1:.3} {y1:.3} {x2:.3} {y2:.3} {x:.3} {y:.3}");
                 }
                 torcular_display::PathSegment::Close => out.push_str(" Z"),
             }
@@ -275,12 +268,7 @@ impl Ctx {
 
     /// Outline in em units, cached per (face, gid).  Placement is applied as
     /// an SVG transform at emit time, so repeated glyphs reuse one path.
-    fn glyph_outline(
-        &mut self,
-        face: &[u8],
-        face_index: u32,
-        gid: u32,
-    ) -> Option<String> {
+    fn glyph_outline(&mut self, face: &[u8], face_index: u32, gid: u32) -> Option<String> {
         let key = (face.as_ptr() as usize, face.len(), gid);
         if let Some(cached) = self.glyphs.get(&key) {
             return cached.clone();
@@ -289,14 +277,12 @@ impl Ctx {
             out: String::new(),
             started: false,
         };
-        let mut path = FontRef::from_index(face, face_index)
-            .ok()
-            .and_then(|font| {
-                let glyph = font.outline_glyphs().get(GlyphId::new(gid))?;
-                let settings = DrawSettings::unhinted(Size::new(1.0), LocationRef::default());
-                glyph.draw(settings, &mut pen).ok()?;
-                Some(pen.out)
-            });
+        let mut path = FontRef::from_index(face, face_index).ok().and_then(|font| {
+            let glyph = font.outline_glyphs().get(GlyphId::new(gid))?;
+            let settings = DrawSettings::unhinted(Size::new(1.0), LocationRef::default());
+            glyph.draw(settings, &mut pen).ok()?;
+            Some(pen.out)
+        });
         // A bare Type 1 (/FontFile) or bare CFF program is not an sfnt, so
         // skrifa cannot open it; FreeType can, and the translated page keeps
         // such a source face for verbatim runs.  Draw it through the same
@@ -344,10 +330,7 @@ impl Ctx {
         let width = (p1.0 - p0.0).abs().max(0.01);
         let height = (p2.1 - p0.1).abs().max(0.01);
         let Some((mime, bytes)) = encode_image(image) else {
-            self.warn(format!(
-                "image filter {:?} is not exported",
-                image.filter
-            ));
+            self.warn(format!("image filter {:?} is not exported", image.filter));
             return;
         };
         let data = base64::engine::general_purpose::STANDARD.encode(bytes);
@@ -533,7 +516,8 @@ impl Ctx {
                 } => {
                     if *isolated || *knockout {
                         self.warn(
-                            "isolated/knockout groups are approximated by a plain group".to_string(),
+                            "isolated/knockout groups are approximated by a plain group"
+                                .to_string(),
                         );
                     }
                     let _ = writeln!(
@@ -648,10 +632,7 @@ fn outline_events_path(events: &[torcular_freetype::OutlineEvent]) -> String {
                 let _ = write!(out, " Q{cx:.4} {cy:.4} {x:.4} {y:.4}");
             }
             OutlineEvent::CubicTo(cx0, cy0, cx1, cy1, x, y) => {
-                let _ = write!(
-                    out,
-                    " C{cx0:.4} {cy0:.4} {cx1:.4} {cy1:.4} {x:.4} {y:.4}"
-                );
+                let _ = write!(out, " C{cx0:.4} {cy0:.4} {cx1:.4} {cy1:.4} {x:.4} {y:.4}");
             }
         }
     }
@@ -757,12 +738,7 @@ fn to_rgba(image: &ImageData) -> Option<Vec<u8>> {
     Some(out)
 }
 
-pub fn to_svg(
-    list: &DisplayList,
-    width: f32,
-    height: f32,
-    matrix: [f32; 6],
-) -> Svg {
+pub fn to_svg(list: &DisplayList, width: f32, height: f32, matrix: [f32; 6]) -> Svg {
     let mut ctx = Ctx::new(width.max(1.0), height.max(1.0), matrix);
     ctx.emit(&list.ops);
     let mut svg = String::new();
