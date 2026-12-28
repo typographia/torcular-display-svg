@@ -320,20 +320,32 @@ impl Ctx {
         let p0 = corner(0.0, 0.0);
         let p1 = corner(1.0, 0.0);
         let p2 = corner(0.0, 1.0);
-        // Image space is y-down and page space is y-up, so a negative d is
-        // the normal flip; only b/c mean rotation or skew.
-        if b.abs() > 0.01 || c.abs() > 0.01 {
-            self.warn("rotated or skewed images are not exported".to_string());
-            return;
-        }
-        let (x, y) = (p0.0.min(p1.0).min(p2.0), p0.1.min(p1.1).min(p2.1));
-        let width = (p1.0 - p0.0).abs().max(0.01);
-        let height = (p2.1 - p0.1).abs().max(0.01);
         let Some((mime, bytes)) = encode_image(image) else {
             self.warn(format!("image filter {:?} is not exported", image.filter));
             return;
         };
         let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        // Image space is y-down and page space is y-up, so a negative d is
+        // the normal flip; b/c mean rotation or skew, which SVG's transform
+        // matrix expresses exactly.
+        if b.abs() > 0.01 || c.abs() > 0.01 {
+            let m = self.matrix;
+            let sa = m[0] * a + m[2] * b;
+            let sb = m[1] * a + m[3] * b;
+            let sc = m[0] * c + m[2] * d;
+            let sd = m[1] * c + m[3] * d;
+            let se = m[0] * e + m[2] * f + m[4];
+            let sf = m[1] * e + m[3] * f + m[5];
+            let _ = writeln!(
+                self.body,
+                "<image x=\"0\" y=\"0\" width=\"1\" height=\"1\" preserveAspectRatio=\"none\" opacity=\"{alpha:.3}\"{} transform=\"matrix({sa:.4} {sb:.4} {sc:.4} {sd:.4} {se:.4} {sf:.4})\" xlink:href=\"data:{mime};base64,{data}\" href=\"data:{mime};base64,{data}\"/>",
+                Self::blend_attr(blend)
+            );
+            return;
+        }
+        let (x, y) = (p0.0.min(p1.0).min(p2.0), p0.1.min(p1.1).min(p2.1));
+        let width = (p1.0 - p0.0).abs().max(0.01);
+        let height = (p2.1 - p0.1).abs().max(0.01);
         let _ = writeln!(
             self.body,
             "<image x=\"{x:.3}\" y=\"{y:.3}\" width=\"{width:.3}\" height=\"{height:.3}\" preserveAspectRatio=\"none\" opacity=\"{alpha:.3}\"{} xlink:href=\"data:{mime};base64,{data}\" href=\"data:{mime};base64,{data}\"/>",
