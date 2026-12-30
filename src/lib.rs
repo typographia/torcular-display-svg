@@ -7,7 +7,6 @@
 
 use rustc_hash::FxHashMap;
 use std::fmt::Write as _;
-use std::sync::Arc;
 
 use base64::Engine as _;
 use skrifa::instance::{LocationRef, Size};
@@ -103,6 +102,10 @@ fn paint(fill: Option<[f32; 4]>, stroke: Option<[f32; 4]>, width: f32) -> String
         }
     }
     out
+}
+
+fn matrix_rotated_or_skewed(matrix: [f32; 6]) -> bool {
+    matrix[1].abs() > 0.01 || matrix[2].abs() > 0.01
 }
 
 impl Ctx {
@@ -325,17 +328,17 @@ impl Ctx {
             return;
         };
         let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        let m = self.matrix;
+        let sa = m[0] * a + m[2] * b;
+        let sb = m[1] * a + m[3] * b;
+        let sc = m[0] * c + m[2] * d;
+        let sd = m[1] * c + m[3] * d;
+        let se = m[0] * e + m[2] * f + m[4];
+        let sf = m[1] * e + m[3] * f + m[5];
         // Image space is y-down and page space is y-up, so a negative d is
-        // the normal flip; b/c mean rotation or skew, which SVG's transform
-        // matrix expresses exactly.
-        if b.abs() > 0.01 || c.abs() > 0.01 {
-            let m = self.matrix;
-            let sa = m[0] * a + m[2] * b;
-            let sb = m[1] * a + m[3] * b;
-            let sc = m[0] * c + m[2] * d;
-            let sd = m[1] * c + m[3] * d;
-            let se = m[0] * e + m[2] * f + m[4];
-            let sf = m[1] * e + m[3] * f + m[5];
+        // the normal flip; b/c (or rotation/skew in the page matrix) mean
+        // rotation or skew, which SVG's transform matrix expresses exactly.
+        if matrix_rotated_or_skewed([a, b, c, d, e, f]) || sb.abs() > 0.01 || sc.abs() > 0.01 {
             let _ = writeln!(
                 self.body,
                 "<image x=\"0\" y=\"0\" width=\"1\" height=\"1\" preserveAspectRatio=\"none\" opacity=\"{alpha:.3}\"{} transform=\"matrix({sa:.4} {sb:.4} {sc:.4} {sd:.4} {se:.4} {sf:.4})\" xlink:href=\"data:{mime};base64,{data}\" href=\"data:{mime};base64,{data}\"/>",
@@ -451,8 +454,14 @@ impl Ctx {
                 } => {
                     self.image(image, *matrix, *alpha, *blend);
                 }
-                DrawOp::TilingPattern { .. } => {
-                    self.warn("tiling patterns are not exported yet".to_string());
+                DrawOp::TilingPattern { pattern, .. } => {
+                    if matrix_rotated_or_skewed(pattern.matrix) {
+                        self.warn(
+                            "rotated or skewed tiling patterns are not exported yet".to_string(),
+                        );
+                    } else {
+                        self.warn("tiling patterns are not exported yet".to_string());
+                    }
                 }
                 DrawOp::Shading {
                     bbox,
@@ -461,6 +470,12 @@ impl Ctx {
                     blend,
                     ..
                 } => {
+                    if matrix_rotated_or_skewed(shading.matrix) {
+                        self.warn(
+                            "rotated or skewed shading transforms are approximated by an untransformed gradient"
+                                .to_string(),
+                        );
+                    }
                     let id = self.id("grad");
                     let (tag, attrs) = match &shading.kind {
                         ShadingKind::Axial { start, end } => {
@@ -547,9 +562,17 @@ impl Ctx {
                 DrawOp::SoftMask {
                     mask,
                     luminance,
+                    transfer,
+                    backdrop,
                     ops,
                     ..
                 } => {
+                    if transfer.is_some() {
+                        self.warn("soft mask transfer functions are not exported".to_string());
+                    }
+                    if backdrop.is_some() {
+                        self.warn("soft mask backdrops are not exported".to_string());
+                    }
                     let id = self.id("mask");
                     let _ = writeln!(
                         self.defs,
@@ -567,8 +590,15 @@ impl Ctx {
                     self.emit(ops);
                     self.body.push_str("</g>\n");
                 }
-                DrawOp::StencilMask { ops, .. } => {
-                    self.warn("stencil masks are approximated by their content".to_string());
+                DrawOp::StencilMask { matrix, ops, .. } => {
+                    if matrix_rotated_or_skewed(*matrix) {
+                        self.warn(
+                            "rotated or skewed stencil masks are approximated by their content"
+                                .to_string(),
+                        );
+                    } else {
+                        self.warn("stencil masks are approximated by their content".to_string());
+                    }
                     self.emit(ops);
                 }
                 DrawOp::Clip {
@@ -770,5 +800,148 @@ pub fn to_svg(list: &DisplayList, width: f32, height: f32, matrix: [f32; 6]) -> 
     Svg {
         svg,
         warnings: ctx.warnings,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use torcular_display::{ShadingData, ShadingKind, TilingPatternData};
+
+    fn image() -> ImageData {
+        ImageData {
+            lab: false,
+            width: 1,
+            height: 1,
+            bits_per_component: 8,
+            color_space: ImageColorSpace::Gray,
+            filter: ImageFilter::Raw,
+            data: Arc::new(vec![128]),
+            palette: None,
+            cmyk_palette: None,
+            cmyk_palette_icc: None,
+            palette_icc: None,
+            palette_src: None,
+            mask_ranges: None,
+            decode: None,
+            image_mask: false,
+            smask: None,
+            mask_image: None,
+            matte: None,
+            icc: None,
+            interpolate: false,
+        }
+    }
+
+    fn shading(kind: ShadingKind, matrix: [f32; 6]) -> ShadingData {
+        ShadingData {
+            kind,
+            matrix,
+            stops: vec![(0.0, [1.0, 0.0, 0.0, 1.0]), (1.0, [0.0, 0.0, 1.0, 1.0])],
+            extend: [true, true],
+            background: None,
+            bbox: None,
+            cmyk_stops: None,
+            cmyk_background: None,
+            cmyk_pixels: None,
+            icc: None,
+            source: None,
+        }
+    }
+
+    fn svg_of(ops: Vec<DrawOp>) -> Svg {
+        let list = DisplayList { ops };
+        to_svg(&list, 100.0, 100.0, [1.0, 0.0, 0.0, -1.0, 0.0, 100.0])
+    }
+
+    #[test]
+    fn rotated_image_uses_transform_without_warning() {
+        let result = svg_of(vec![DrawOp::Image {
+            bbox: torcular_layout::Rect::ZERO,
+            image: Arc::new(image()),
+            matrix: [1.0, 0.2, -0.1, 1.0, 5.0, 7.0],
+            tint: None,
+            ink: None,
+            intent: 0,
+            bpc: None,
+            alpha: 1.0,
+            blend: BlendMode::Normal,
+        }]);
+        assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+        assert!(result.svg.contains("transform=\"matrix("), "{}", result.svg);
+    }
+
+    #[test]
+    fn rotated_image_under_rotated_page_uses_transform() {
+        let list = DisplayList {
+            ops: vec![DrawOp::Image {
+                bbox: torcular_layout::Rect::ZERO,
+                image: Arc::new(image()),
+                matrix: [24.0, 0.0, 0.0, 24.0, 10.0, 20.0],
+                tint: None,
+                ink: None,
+                intent: 0,
+                bpc: None,
+                alpha: 1.0,
+                blend: BlendMode::Normal,
+            }],
+        };
+        let result = to_svg(&list, 100.0, 100.0, [0.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
+        assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+        assert!(result.svg.contains("transform=\"matrix("), "{}", result.svg);
+    }
+
+    #[test]
+    fn rotated_mask_pattern_and_shading_warn() {
+        let result = svg_of(vec![
+            DrawOp::StencilMask {
+                mask: Arc::new(image()),
+                matrix: [1.0, 0.25, 0.0, 1.0, 0.0, 0.0],
+                bbox: torcular_layout::Rect::ZERO,
+                alpha: 1.0,
+                blend: BlendMode::Normal,
+                ops: Vec::new(),
+            },
+            DrawOp::TilingPattern {
+                bbox: torcular_layout::Rect::ZERO,
+                pattern: Arc::new(TilingPatternData {
+                    cell: Arc::new(DisplayList::default()),
+                    matrix: [1.0, 0.0, 0.5, 1.0, 0.0, 0.0],
+                    bbox: [0.0, 0.0, 10.0, 10.0],
+                    x_step: 10.0,
+                    y_step: 10.0,
+                    colored: true,
+                }),
+                tint: None,
+                alpha: 1.0,
+                blend: BlendMode::Normal,
+            },
+            DrawOp::Shading {
+                bbox: torcular_layout::Rect::ZERO,
+                shading: Arc::new(shading(
+                    ShadingKind::Axial {
+                        start: [0.0, 0.0],
+                        end: [10.0, 0.0],
+                    },
+                    [1.0, 0.3, -0.2, 1.0, 2.0, 3.0],
+                )),
+                alpha: 1.0,
+                flip_y: false,
+                blend: BlendMode::Normal,
+            },
+        ]);
+        assert!(result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("rotated or skewed stencil masks")));
+        assert!(result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("rotated or skewed tiling patterns")));
+        assert!(result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("rotated or skewed shading transforms")));
     }
 }
